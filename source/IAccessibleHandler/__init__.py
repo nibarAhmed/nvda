@@ -13,6 +13,7 @@ from .types import RelationType  # noqa: F401
 
 import re
 import struct
+import time
 from typing import (  # noqa: UP035
 	Optional,  # noqa: F401
 	Tuple,  # noqa: F401
@@ -871,6 +872,7 @@ def processForegroundWinEvent(window, objectID, childID):
 		)
 	# Ignore foreground events on windows that aren't the current foreground window
 	if window != winUser.getForegroundWindow():
+		_noteDroppedFocusWinEvent(window)
 		if isMSAADebugLoggingEnabled():
 			log.debug(
 				f"Dropping foreground winEvent as it does not match GetForegroundWindow. "
@@ -1095,6 +1097,8 @@ def pumpAll():
 			internalWinEventHandler.winEventIDsToNVDAEventNames[winEvent[0]],
 			windowHandle=winEvent[1],
 		):
+			if winEvent[0] in (winUser.EVENT_OBJECT_FOCUS, winUser.EVENT_SYSTEM_FOREGROUND):
+				_noteDroppedFocusWinEvent(winEvent[1])
 			continue
 		# We want to only pass on one focus event to NVDA, but we always want to use the most recent possible one
 		if winEvent[0] in (
@@ -1139,6 +1143,77 @@ def pumpAll():
 		elif not validFocus:
 			# Other fake focus events only need to be handled if there was no valid focus event.
 			processFakeFocusWinEvent(*fakeFocusEvent)
+	_recoverFocusDroppedForLateForeground()
+
+
+# #20822: GetForegroundWindow can report a new foreground window well after its winEvents arrive.
+# Focus winEvents for the new window are then dropped, as it isn't the foreground yet,
+# and NVDA is left on the old focus.
+#: How long to keep watching for a window whose focus winEvent was dropped to become the foreground.
+LATE_FOREGROUND_TIMEOUT = 2.0
+#: How long the foreground must stay the same before it is trusted,
+#: so that windows which are only briefly in the foreground during a switch are skipped.
+FOREGROUND_SETTLE_TIME = 0.05
+#: Top-level windows whose focus or foreground winEvents were dropped while watching.
+_droppedFocusWindows: set[int] = set()
+_droppedFocusDeadline = 0.0
+_settlingForeground = 0
+_settlingForegroundSince = 0.0
+
+
+def _noteDroppedFocusWinEvent(window: int) -> None:
+	"""#20822: Remember a window whose focus or foreground winEvent was dropped as it wasn't in the foreground,
+	so that its focus can be recovered if it becomes the foreground soon after.
+	"""
+	global _droppedFocusDeadline, _settlingForeground
+	root = winUser.getAncestor(window, winUser.GA_ROOT)
+	if not root:
+		# The window has already been destroyed.
+		return
+	if not _droppedFocusWindows:
+		# Starting to watch again, so forget a foreground that settled while watching previously.
+		_settlingForeground = 0
+	_droppedFocusWindows.add(root)
+	_droppedFocusDeadline = time.monotonic() + LATE_FOREGROUND_TIMEOUT
+
+
+def _recoverFocusDroppedForLateForeground() -> None:
+	"""#20822: If a window whose focus winEvents were dropped has now settled as the foreground,
+	and NVDA's focus is still outside it, move NVDA's focus to the real focus.
+	Keeps the core pumping while watching.
+	"""
+	global _settlingForeground, _settlingForegroundSince
+	if not _droppedFocusWindows:
+		return
+	now = time.monotonic()
+	if now > _droppedFocusDeadline:
+		_droppedFocusWindows.clear()
+		return
+	foregroundWindow = winUser.getForegroundWindow()
+	if foregroundWindow != _settlingForeground:
+		_settlingForeground = foregroundWindow
+		_settlingForegroundSince = now
+	if (
+		foregroundWindow not in _droppedFocusWindows
+		or now - _settlingForegroundSince < FOREGROUND_SETTLE_TIME
+	):
+		core.requestPump()
+		return
+	_droppedFocusWindows.clear()
+	focus = eventHandler.lastQueuedFocusObject
+	if isinstance(focus, NVDAObjects.window.Window) and winUser.isDescendantWindow(
+		foregroundWindow,
+		focus.windowHandle,
+	):
+		return
+	obj = NVDAObjects.NVDAObject.objectWithFocus()
+	if not obj or obj == focus:
+		return
+	log.debugWarning(
+		f"Focus winEvents for foreground window {foregroundWindow} ({winUser.getClassName(foregroundWindow)}) "
+		"were dropped before it became the foreground, moving focus to the real focus",
+	)
+	eventHandler.queueEvent("gainFocus", obj)
 
 
 def terminate():

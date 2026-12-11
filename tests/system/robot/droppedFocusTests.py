@@ -84,7 +84,8 @@ def test_switchWithDroppedFocusEvents() -> None:
 			)
 		spy.wait_for_speech_to_finish()
 	_builtIn.log(
-		f"droppedFocus tally: {_SWITCHES - len(silent)} of {_SWITCHES} switches announced", level="WARN"
+		f"droppedFocus tally: {_SWITCHES - len(silent)} of {_SWITCHES} switches announced",
+		level="WARN",
 	)
 	if silent:
 		raise AssertionError(f"NVDA stayed silent after switches {silent} of {_SWITCHES}")

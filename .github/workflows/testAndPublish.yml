@@ -502,12 +502,12 @@ jobs:
       fail-fast: false
       matrix:
         # To skip tests, and just run install, replace with [excluded_from_build]
-        # Experiment for #20822: only the suites that show window switching, and no windows-2022 excludes.
+        # Experiment for #20822: repeat the Notepad suites that CI skips on windows-2022.
         testSuite:
-          - focusSwitch
           - symbols
           - browseableMessage
-        runner: ${{ fromJson(needs.matrix.outputs.supportedRunners) }}
+        runner: [windows-2022]
+        attempt: [1, 2, 3, 4, 5, 6, 7, 8]
         arch: ${{ fromJson(needs.matrix.outputs.supportedArchitectures) }}
         pythonVersion: ${{ fromJson(needs.matrix.outputs.supportedPythonVersions) }}
     env:
@@ -553,7 +553,7 @@ jobs:
       if: ${{ failure() }}
       uses: actions/upload-artifact@v7
       with:
-        name: "System tests results (${{ matrix.testSuite }}) (${{ matrix.runner }}, ${{ matrix.pythonVersion }}, ${{ matrix.arch }})"
+        name: "System tests results (${{ matrix.testSuite }}) (attempt ${{ matrix.attempt }}) (${{ matrix.runner }}, ${{ matrix.pythonVersion }}, ${{ matrix.arch }})"
         path: |
           testOutput/system
           testOutput/install
@@ -562,7 +562,7 @@ jobs:
       uses: mikepenz/action-junit-report@v6
       if: ${{ failure() }}
       with:
-        check_name: "System tests (${{ matrix.testSuite }}) (${{ matrix.runner }}, ${{ matrix.pythonVersion }}, ${{ matrix.arch }})"
+        check_name: "System tests (${{ matrix.testSuite }}) (attempt ${{ matrix.attempt }}) (${{ matrix.runner }}, ${{ matrix.pythonVersion }}, ${{ matrix.arch }})"
         detailed_summary: true
         annotate_only: true
         report_paths: testOutput/system/systemTests.xml

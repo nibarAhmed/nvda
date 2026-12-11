@@ -70,7 +70,7 @@ def _switchTo(window, dropSeconds: float = 0) -> str:
 	)
 	if not success:
 		raise AssertionError(
-			f"Couldn't bring {window.title!r} to the front, it's {_getForegroundWindowTitle()!r}"
+			f"Couldn't bring {window.title!r} to the front, it's {_getForegroundWindowTitle()!r}",
 		)
 	spy.wait_for_specific_speech_no_raise(window.title, afterIndex=startIndex - 1, maxWaitSeconds=5)
 	spy.wait_for_speech_to_finish()
@@ -90,7 +90,8 @@ def test_switchWithDroppedFocusEvents() -> None:
 		if not announced:
 			silent.append(attempt)
 		_builtIn.log(
-			f"Switch {attempt} to {window.title!r}, announced: {announced}, speech: {speech!r}", level="WARN"
+			f"Switch {attempt} to {window.title!r}, announced: {announced}, speech: {speech!r}",
+			level="WARN",
 		)
 	_builtIn.log(
 		f"droppedFocus tally: {_SWITCHES - len(silent)} of {_SWITCHES} switches announced",

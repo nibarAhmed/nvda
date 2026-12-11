@@ -502,31 +502,14 @@ jobs:
       fail-fast: false
       matrix:
         # To skip tests, and just run install, replace with [excluded_from_build]
+        # Experiment for #20822: only the suites that show window switching, and no windows-2022 excludes.
         testSuite:
-          - installer
-          - startupShutdown
+          - focusSwitch
           - symbols
           - browseableMessage
-          # - vscode
-          - chrome_annotations
-          - chrome_list
-          - chrome_table
-          - chrome_language
-          - chrome_roleDescription
-          - chrome_misc_aria
-          - chrome_misc
-          - chrome_link
-          - l10n
         runner: ${{ fromJson(needs.matrix.outputs.supportedRunners) }}
         arch: ${{ fromJson(needs.matrix.outputs.supportedArchitectures) }}
         pythonVersion: ${{ fromJson(needs.matrix.outputs.supportedPythonVersions) }}
-        # A bug exists with Windows 2022 notepad that prevents NVDA from focusing it.
-        # This causes our symbol pronunciation and browseable message tests to fail on this runner.
-        exclude:
-          - runner: windows-2022
-            testSuite: symbols
-          - runner: windows-2022
-            testSuite: browseableMessage
     env:
       uv-arch: ${{ matrix.arch == 'x64' && 'x86_64' || 'x86' }}
     steps:

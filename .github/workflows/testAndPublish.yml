@@ -502,31 +502,14 @@ jobs:
       fail-fast: false
       matrix:
         # To skip tests, and just run install, replace with [excluded_from_build]
+        # Experiment for #20822: run the Notepad suites that fail on windows-2022 from a classic console on windows-2025.
         testSuite:
-          - installer
-          - startupShutdown
           - symbols
           - browseableMessage
-          # - vscode
-          - chrome_annotations
-          - chrome_list
-          - chrome_table
-          - chrome_language
-          - chrome_roleDescription
-          - chrome_misc_aria
-          - chrome_misc
-          - chrome_link
-          - l10n
-        runner: ${{ fromJson(needs.matrix.outputs.supportedRunners) }}
+        runner: [windows-2025]
+        attempt: [1, 2, 3, 4, 5]
         arch: ${{ fromJson(needs.matrix.outputs.supportedArchitectures) }}
         pythonVersion: ${{ fromJson(needs.matrix.outputs.supportedPythonVersions) }}
-        # A bug exists with Windows 2022 notepad that prevents NVDA from focusing it.
-        # This causes our symbol pronunciation and browseable message tests to fail on this runner.
-        exclude:
-          - runner: windows-2022
-            testSuite: symbols
-          - runner: windows-2022
-            testSuite: browseableMessage
     env:
       uv-arch: ${{ matrix.arch == 'x64' && 'x86_64' || 'x86' }}
     steps:
@@ -562,7 +545,19 @@ jobs:
           if: ${{ matrix.testSuite == 'vscode' }}
           run: choco install -y vscode
     - name: Run system tests
-      run: ci/scripts/tests/systemTests.ps1
+      # Experiment for #20822: windows-2022 runs the tests from a classic console (conhost) window,
+      # which is where Notepad's focus gets lost. Run them from conhost here too.
+      run: |
+        Set-Content conhostWrapper.ps1 -Value @'
+        & ci/scripts/tests/systemTests.ps1 *>&1 | Tee-Object -FilePath conhostRun.log
+        Set-Content -Path conhostExit.txt -Value $LASTEXITCODE
+        '@
+        Start-Process conhost.exe -ArgumentList "pwsh -NoProfile -ExecutionPolicy Bypass -File conhostWrapper.ps1" -WorkingDirectory $PWD
+        $deadline = (Get-Date).AddMinutes(8)
+        while (-not (Test-Path conhostExit.txt) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 5 }
+        if (Test-Path conhostRun.log) { Get-Content conhostRun.log }
+        if (-not (Test-Path conhostExit.txt)) { Write-Output "Tests in conhost didn't finish"; exit 1 }
+        exit [int](Get-Content conhostExit.txt)
       env:
         nvdaLauncherDir: ${{ steps.getLauncher.outputs.download-path }}
         INCLUDE_SYSTEM_TEST_TAGS: ${{ matrix.testSuite }}
@@ -570,7 +565,7 @@ jobs:
       if: ${{ failure() }}
       uses: actions/upload-artifact@v7
       with:
-        name: "System tests results (${{ matrix.testSuite }}) (${{ matrix.runner }}, ${{ matrix.pythonVersion }}, ${{ matrix.arch }})"
+        name: "System tests results (${{ matrix.testSuite }}) (attempt ${{ matrix.attempt }}) (${{ matrix.runner }}, ${{ matrix.pythonVersion }}, ${{ matrix.arch }})"
         path: |
           testOutput/system
           testOutput/install
@@ -579,7 +574,7 @@ jobs:
       uses: mikepenz/action-junit-report@v6
       if: ${{ failure() }}
       with:
-        check_name: "System tests (${{ matrix.testSuite }}) (${{ matrix.runner }}, ${{ matrix.pythonVersion }}, ${{ matrix.arch }})"
+        check_name: "System tests (${{ matrix.testSuite }}) (attempt ${{ matrix.attempt }}) (${{ matrix.runner }}, ${{ matrix.pythonVersion }}, ${{ matrix.arch }})"
         detailed_summary: true
         annotate_only: true
         report_paths: testOutput/system/systemTests.xml

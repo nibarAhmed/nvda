@@ -24,6 +24,8 @@ from SystemTestSpy.windows import GetWindowWithTitle as _getWindowWithTitle
 
 _builtIn = _BuiltIn()
 _process: _ProcessLib = _getLib("Process")
+# Registers WindowsLib keywords such as logForegroundWindowTitle, used by the robot setup and teardown.
+_getLib("WindowsLib")
 
 _NOTEPAD_MARKER = "focusSwitchNotepad"
 _EDGE_MARKER = "focusSwitchEdge"

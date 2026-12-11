@@ -35,6 +35,26 @@ _DROP_SECONDS = 0.7
 _windows = []
 
 
+def _spoken(text: str) -> str:
+	"""Text reduced to lowercase letters and digits.
+	The speech spy keeps speech as the synth gets it, so "fooBar.txt" is "foo Bar dot txt" there.
+	"""
+	return _re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def _waitForSpoken(marker: str, startIndex: int, maxWaitSeconds: float) -> bool:
+	"""Wait until NVDA says marker, in speech from startIndex on."""
+	spy = _NvdaLib.getSpyLib()
+	success, _ = _blockUntilConditionMet(
+		getValue=lambda: spy.get_speech_at_index_until_now(startIndex),
+		giveUpAfterSeconds=maxWaitSeconds,
+		shouldStopEvaluator=lambda speech: _spoken(marker) in _spoken(speech),
+		intervalBetweenSeconds=0.1,
+		errorMessage=None,
+	)
+	return success
+
+
 def _startNotepad(folder: str, marker: str) -> None:
 	path = _os.path.join(folder, f"{marker}.txt")
 	with open(path, "w", encoding="UTF-8") as f:
@@ -50,6 +70,10 @@ def _startNotepad(folder: str, marker: str) -> None:
 	if not success:
 		_builtIn.fatal_error(f"No window for {marker}. Visible windows: {_getVisibleWindowTitles()}")
 	_windows.append(window)
+
+
+def _markerOf(window) -> str:
+	return next(m for m in _MARKERS if m in window.title)
 
 
 def _switchTo(window, dropSeconds: float = 0) -> str:
@@ -72,7 +96,7 @@ def _switchTo(window, dropSeconds: float = 0) -> str:
 		raise AssertionError(
 			f"Couldn't bring {window.title!r} to the front, it's {_getForegroundWindowTitle()!r}",
 		)
-	spy.wait_for_specific_speech_no_raise(window.title, afterIndex=startIndex - 1, maxWaitSeconds=5)
+	_waitForSpoken(_markerOf(window), startIndex, maxWaitSeconds=5)
 	spy.wait_for_speech_to_finish()
 	return spy.get_speech_at_index_until_now(startIndex)
 
@@ -86,7 +110,7 @@ def test_switchWithDroppedFocusEvents() -> None:
 	for attempt in range(_SWITCHES):
 		window = _windows[(attempt + 1) % 2]
 		speech = _switchTo(window, dropSeconds=_DROP_SECONDS)
-		announced = window.title in speech
+		announced = _spoken(_markerOf(window)) in _spoken(speech)
 		if not announced:
 			silent.append(attempt)
 		_builtIn.log(

@@ -536,6 +536,12 @@ class NVDASpyLib:
 		shouldAcceptEvent._original = original
 		eventHandler.shouldAcceptEvent = shouldAcceptEvent
 
+	def set_foreground_window(self, hwnd: int) -> None:
+		"""Bring a window to the front from NVDA, which Windows allows unlike from the test runner."""
+		import winUser
+
+		winUser.setForegroundWindow(hwnd)
+
 	def emulateKeyPress(self, kbIdentifier: str, blockUntilProcessed=True):
 		"""
 		Emulates a key press using NVDA's input gesture framework.

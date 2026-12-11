@@ -52,37 +52,46 @@ def _startNotepad(folder: str, marker: str) -> None:
 	_windows.append(window)
 
 
-def test_switchWithDroppedFocusEvents() -> None:
+def _switchTo(window, dropSeconds: float = 0) -> str:
+	"""Bring a test window to the front, dropping focus events for dropSeconds.
+	@return: what NVDA said within 5 seconds of the switch.
+	"""
 	spy = _NvdaLib.getSpyLib()
+	startIndex = spy.get_next_speech_index()
+	if dropSeconds:
+		spy.drop_focus_events(dropSeconds)
+	spy.set_foreground_window(window.hwndVal)
+	success, _ = _blockUntilConditionMet(
+		getValue=_getForegroundHwnd,
+		giveUpAfterSeconds=3,
+		shouldStopEvaluator=lambda hwnd: hwnd == window.hwndVal,
+		intervalBetweenSeconds=0.1,
+		errorMessage=None,
+	)
+	if not success:
+		raise AssertionError(
+			f"Couldn't bring {window.title!r} to the front, it's {_getForegroundWindowTitle()!r}"
+		)
+	spy.wait_for_specific_speech_no_raise(window.title, afterIndex=startIndex - 1, maxWaitSeconds=5)
+	spy.wait_for_speech_to_finish()
+	return spy.get_speech_at_index_until_now(startIndex)
+
+
+def test_switchWithDroppedFocusEvents() -> None:
 	folder = _tempfile.mkdtemp()
 	for marker in _MARKERS:
 		_startNotepad(folder, marker)
-	spy.wait_for_speech_to_finish()
+	_switchTo(_windows[0])
 	silent = []
 	for attempt in range(_SWITCHES):
-		before = _getForegroundHwnd()
-		startIndex = spy.get_next_speech_index()
-		spy.drop_focus_events(_DROP_SECONDS)
-		spy.emulateKeyPress("alt+tab")
-		_blockUntilConditionMet(
-			getValue=_getForegroundHwnd,
-			giveUpAfterSeconds=3,
-			shouldStopEvaluator=lambda hwnd, before=before: hwnd and hwnd != before,
-			intervalBetweenSeconds=0.1,
-			errorMessage=None,
-		)
-		title = _getForegroundWindowTitle()
-		marker = next((m for m in _MARKERS if m in title), None)
-		if marker is None:
-			raise AssertionError(f"Switch {attempt} went to {title!r} rather than the other Notepad window")
-		if spy.wait_for_specific_speech_no_raise(marker, afterIndex=startIndex - 1, maxWaitSeconds=5) is None:
+		window = _windows[(attempt + 1) % 2]
+		speech = _switchTo(window, dropSeconds=_DROP_SECONDS)
+		announced = window.title in speech
+		if not announced:
 			silent.append(attempt)
-			_builtIn.log(
-				f"Switch {attempt}: silent on {title!r}."
-				f" Speech since switch: {spy.get_speech_at_index_until_now(startIndex)!r}",
-				level="WARN",
-			)
-		spy.wait_for_speech_to_finish()
+		_builtIn.log(
+			f"Switch {attempt} to {window.title!r}, announced: {announced}, speech: {speech!r}", level="WARN"
+		)
 	_builtIn.log(
 		f"droppedFocus tally: {_SWITCHES - len(silent)} of {_SWITCHES} switches announced",
 		level="WARN",

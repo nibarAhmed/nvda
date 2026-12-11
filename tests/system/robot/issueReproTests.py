@@ -171,7 +171,8 @@ def _runRounds(useTaskView: bool) -> None:
 			if not ok:
 				failures.append(result)
 	_builtIn.log(
-		f"issueRepro tally: {len(results) - len(failures)} of {len(results)} switches OK", level="WARN"
+		f"issueRepro tally: {len(results) - len(failures)} of {len(results)} switches OK",
+		level="WARN",
 	)
 	if failures:
 		raise AssertionError("NVDA was left behind:\n" + "\n".join(failures))

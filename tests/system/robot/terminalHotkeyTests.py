@@ -41,6 +41,26 @@ _ROUNDS = 8
 _windows = []
 
 
+def _spoken(text: str) -> str:
+	"""Text reduced to lowercase letters and digits.
+	The speech spy keeps speech as the synth gets it, so "fooBar.txt" is "foo Bar dot txt" there.
+	"""
+	return _re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def _waitForSpoken(marker: str, startIndex: int, maxWaitSeconds: float) -> bool:
+	"""Wait until NVDA says marker, in speech from startIndex on."""
+	spy = _NvdaLib.getSpyLib()
+	success, _ = _blockUntilConditionMet(
+		getValue=lambda: spy.get_speech_at_index_until_now(startIndex),
+		giveUpAfterSeconds=maxWaitSeconds,
+		shouldStopEvaluator=lambda speech: _spoken(marker) in _spoken(speech),
+		intervalBetweenSeconds=0.1,
+		errorMessage=None,
+	)
+	return success
+
+
 def _pressTerminalHotkey() -> None:
 	_sendKeyboardEvent(_VK_LWIN, 0, 0, 0)
 	_sendKeyboardEvent(_VK_OEM_3, _SC_BACKQUOTE, 0, 0)
@@ -105,10 +125,7 @@ def test_hideTerminalWithHotkey() -> None:
 		_pressTerminalHotkey()
 		switched = _waitForForeground(notepad.hwndVal)
 		foreground = _getForegroundWindowTitle()
-		announced = (
-			spy.wait_for_specific_speech_no_raise(_NOTEPAD_MARKER, afterIndex=hideIndex - 1, maxWaitSeconds=5)
-			is not None
-		)
+		announced = _waitForSpoken(_NOTEPAD_MARKER, hideIndex, maxWaitSeconds=5)
 		spy.wait_for_speech_to_finish()
 		speech = spy.get_speech_at_index_until_now(hideIndex)
 		titleIndex = spy.get_next_speech_index()
@@ -123,7 +140,7 @@ def test_hideTerminalWithHotkey() -> None:
 		_builtIn.log(result, level="WARN")
 		if not switched:
 			raise AssertionError(f"Hiding Terminal didn't bring Notepad forward. {result}")
-		if not (announced and _NOTEPAD_MARKER in titleSpeech):
+		if not (announced and _spoken(_NOTEPAD_MARKER) in _spoken(titleSpeech)):
 			failures.append(result)
 	_builtIn.log(
 		f"terminalHotkey tally: {len(results) - len(failures)} of {len(results)} switches OK",

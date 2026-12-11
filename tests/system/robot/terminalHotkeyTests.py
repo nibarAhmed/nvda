@@ -87,7 +87,7 @@ def test_hideTerminalWithHotkey() -> None:
 	)
 	if not _waitForForeground(terminal.hwndVal):
 		raise AssertionError(
-			f"Terminal didn't come to the front, foreground is {_getForegroundWindowTitle()!r}"
+			f"Terminal didn't come to the front, foreground is {_getForegroundWindowTitle()!r}",
 		)
 	spy.wait_for_speech_to_finish()
 	failures = []
@@ -98,7 +98,7 @@ def test_hideTerminalWithHotkey() -> None:
 			_pressTerminalHotkey()
 			if not _waitForForeground(terminal.hwndVal):
 				raise AssertionError(
-					f"Round {round}: the hotkey didn't show Terminal, foreground is {_getForegroundWindowTitle()!r}"
+					f"Round {round}: the hotkey didn't show Terminal, foreground is {_getForegroundWindowTitle()!r}",
 				)
 			spy.wait_for_speech_to_finish()
 		hideIndex = spy.get_next_speech_index()
@@ -126,7 +126,8 @@ def test_hideTerminalWithHotkey() -> None:
 		if not (announced and _NOTEPAD_MARKER in titleSpeech):
 			failures.append(result)
 	_builtIn.log(
-		f"terminalHotkey tally: {len(results) - len(failures)} of {len(results)} switches OK", level="WARN"
+		f"terminalHotkey tally: {len(results) - len(failures)} of {len(results)} switches OK",
+		level="WARN",
 	)
 	if failures:
 		raise AssertionError("NVDA was left behind:\n" + "\n".join(failures))

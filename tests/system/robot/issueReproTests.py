@@ -164,7 +164,7 @@ def _runRounds(useTaskView: bool) -> None:
 						break
 				if not back:
 					raise AssertionError(
-						f"Couldn't get back to the terminal {terminalTitle!r}, foreground is {_getForegroundWindowTitle()!r}"
+						f"Couldn't get back to the terminal {terminalTitle!r}, foreground is {_getForegroundWindowTitle()!r}",
 					)
 				spy.wait_for_speech_to_finish()
 			pickIndex = _switchWithTaskSwitcher(useTaskView, marker)

@@ -44,6 +44,26 @@ _ROUNDS = 3
 _windows = []
 
 
+def _spoken(text: str) -> str:
+	"""Text reduced to lowercase letters and digits.
+	The speech spy keeps speech as the synth gets it, so "fooBar.txt" is "foo Bar dot txt" there.
+	"""
+	return _re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def _waitForSpoken(marker: str, startIndex: int, maxWaitSeconds: float) -> bool:
+	"""Wait until NVDA says marker, in speech from startIndex on."""
+	spy = _NvdaLib.getSpyLib()
+	success, _ = _blockUntilConditionMet(
+		getValue=lambda: spy.get_speech_at_index_until_now(startIndex),
+		giveUpAfterSeconds=maxWaitSeconds,
+		shouldStopEvaluator=lambda speech: _spoken(marker) in _spoken(speech),
+		intervalBetweenSeconds=0.1,
+		errorMessage=None,
+	)
+	return success
+
+
 def _press(vk: int) -> None:
 	_sendKeyboardEvent(vk, 0, 0, 0)
 	_sendKeyboardEvent(vk, 0, _KEYUP, 0)
@@ -106,10 +126,7 @@ def _switchWithTaskSwitcher(useTaskView: bool, marker: str) -> int | None:
 	for _ in range(8):
 		index = spy.get_next_speech_index()
 		_press(nextKey)
-		if (
-			spy.wait_for_specific_speech_no_raise(marker, afterIndex=index - 1, maxWaitSeconds=1.5)
-			is not None
-		):
+		if _waitForSpoken(marker, index, maxWaitSeconds=1.5):
 			reached = True
 			break
 	pickIndex = spy.get_next_speech_index()
@@ -125,22 +142,30 @@ def _switchWithTaskSwitcher(useTaskView: bool, marker: str) -> int | None:
 def _runRounds(useTaskView: bool) -> None:
 	spy = _NvdaLib.getSpyLib()
 	(terminalHwnd, terminalTitle), notepad, edge = _startApps()
-	# The terminal title can be long, so match the start of it.
-	terminalMarker = terminalTitle[:25]
 	failures = []
 	results = []
 	for round in range(_ROUNDS):
 		for target in (notepad, edge):
 			marker = _NOTEPAD_MARKER if target is notepad else _EDGE_MARKER
 			if _getForegroundHwnd() != terminalHwnd:
-				if _switchWithTaskSwitcher(useTaskView, terminalMarker) is None:
-					raise AssertionError(f"Couldn't get back to the terminal {terminalTitle!r}")
-				_blockUntilConditionMet(
-					getValue=_getForegroundHwnd,
-					giveUpAfterSeconds=3,
-					shouldStopEvaluator=lambda hwnd: hwnd == terminalHwnd,
-					errorMessage=None,
-				)
+				# Alt+tab with more tabs each time goes further back, until it reaches the terminal.
+				for tabs in range(1, 5):
+					_sendKeyboardEvent(_VK_MENU, 0, 0, 0)
+					for _ in range(tabs):
+						_press(_VK_TAB)
+					_sendKeyboardEvent(_VK_MENU, 0, _KEYUP, 0)
+					back, _ = _blockUntilConditionMet(
+						getValue=_getForegroundHwnd,
+						giveUpAfterSeconds=2,
+						shouldStopEvaluator=lambda hwnd: hwnd == terminalHwnd,
+						errorMessage=None,
+					)
+					if back:
+						break
+				if not back:
+					raise AssertionError(
+						f"Couldn't get back to the terminal {terminalTitle!r}, foreground is {_getForegroundWindowTitle()!r}"
+					)
 				spy.wait_for_speech_to_finish()
 			pickIndex = _switchWithTaskSwitcher(useTaskView, marker)
 			if pickIndex is None:
@@ -152,16 +177,13 @@ def _runRounds(useTaskView: bool) -> None:
 				errorMessage=None,
 			)
 			# Only speech after picking the item counts, as NVDA already spoke the marker in the switcher.
-			announced = (
-				spy.wait_for_specific_speech_no_raise(marker, afterIndex=pickIndex - 1, maxWaitSeconds=5)
-				is not None
-			)
+			announced = _waitForSpoken(marker, pickIndex, maxWaitSeconds=5)
 			spy.wait_for_speech_to_finish()
 			titleIndex = spy.get_next_speech_index()
 			spy.emulateKeyPress("NVDA+t")
 			spy.wait_for_speech_to_finish()
 			titleSpeech = spy.get_speech_at_index_until_now(titleIndex)
-			ok = switched and announced and marker in titleSpeech
+			ok = switched and announced and _spoken(marker) in _spoken(titleSpeech)
 			result = (
 				f"Round {round} to {marker}: switched {switched}, announced {announced},"
 				f" NVDA+t said {titleSpeech!r}"
